@@ -1,5 +1,5 @@
 {
-  "name": "@benvargas/pi-openai-fast",
+  "name": "pi-openai-fast",
   "version": "1.1.2",
   "description": "OpenAI fast mode toggle for pi - Enables priority service tier on supported GPT-5 and GPT-6 models",
   "keywords": [
@@ -28,18 +28,31 @@
       "./extensions/index.ts"
     ]
   },
+  "scripts": {
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm test"
+  },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": ">=0.74.0"
   },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.7",
+    "@earendil-works/pi-coding-agent": "^1.10.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0",
+    "vitest": "^4.0.18"
+  },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ben-vargas/pi-packages.git",
-    "directory": "packages/pi-openai-fast"
+    "url": "git+https://github.com/yushijinhun/pi-openai-fast.git"
   },
-  "author": "Ben Vargas",
+  "author": "Haowei Wen",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/ben-vargas/pi-packages/issues"
+    "url": "https://github.com/yushijinhun/pi-openai-fast/issues"
   },
-  "homepage": "https://github.com/ben-vargas/pi-packages/tree/main/packages/pi-openai-fast#readme"
+  "homepage": "https://github.com/yushijinhun/pi-openai-fast#readme"
 }

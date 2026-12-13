@@ -1,4 +1,4 @@
-# @benvargas/pi-openai-fast
+# pi-openai-fast
 
 `/fast` toggle for pi that enables OpenAI priority service tier on configured models.
 
@@ -9,13 +9,13 @@ Requires pi `0.74.0` or newer.
 ## Install
 
 ```bash
-pi install npm:@benvargas/pi-openai-fast
+pi install git:github.com/yushijinhun/pi-openai-fast
 ```
 
 Or try without installing:
 
 ```bash
-pi -e npm:@benvargas/pi-openai-fast
+pi -e git:github.com/yushijinhun/pi-openai-fast
 ```
 
 ## Usage
@@ -31,12 +31,12 @@ pi -e npm:@benvargas/pi-openai-fast
 Example:
 
 ```bash
-pi -e npm:@benvargas/pi-openai-fast --fast
+pi -e git:github.com/yushijinhun/pi-openai-fast --fast
 ```
 
 ## Config
 
-Config files follow the same project-over-global pattern as the other packages:
+Config files follow a project-over-global pattern:
 
 - Project: `<repo>/.pi/extensions/pi-openai-fast.json`
 - Global: `<agent dir>/extensions/pi-openai-fast.json`
@@ -95,8 +95,12 @@ Project config overrides global config. `/fast on` and `/fast off` write to the 
 ## Uninstall
 
 ```bash
-pi remove npm:@benvargas/pi-openai-fast
+pi remove git:github.com/yushijinhun/pi-openai-fast
 ```
+
+## Credits
+
+Forked from [`@benvargas/pi-openai-fast`](https://github.com/ben-vargas/pi-packages/tree/a40a794936db4b6484c02ad4ca0cc6e4da2594b4/packages/pi-openai-fast) by [Ben Vargas](https://github.com/ben-vargas).
 
 ## License
 
