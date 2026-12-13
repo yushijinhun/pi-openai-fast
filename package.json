@@ -36,7 +36,7 @@
     "check": "npm run lint && npm run typecheck && npm test"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=0.74.0"
+    "@earendil-works/pi-coding-agent": ">=0.99.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.7",

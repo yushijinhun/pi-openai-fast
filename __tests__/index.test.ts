@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
@@ -8,8 +8,8 @@ import type {
 	ExtensionContext,
 	RegisteredCommand,
 } from "@earendil-works/pi-coding-agent";
-import { describe, expect, it, vi } from "vitest";
-import piOpenAIFast, { _test } from "../extensions/index.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import piOpenAIFast from "../extensions/index.js";
 
 type RegisteredFlag = {
 	description?: string;
@@ -17,516 +17,173 @@ type RegisteredFlag = {
 	default?: boolean | string;
 };
 
-type RegisteredHandlers = Map<string, (event: unknown, ctx: ExtensionContext) => unknown>;
+type Handler = (event: unknown, ctx: ExtensionContext) => unknown;
 
 type MockPi = {
 	commands: Map<string, Omit<RegisteredCommand, "name">>;
 	flags: Map<string, RegisteredFlag>;
-	handlers: RegisteredHandlers;
-	appendEntry: ReturnType<typeof vi.fn>;
+	handlers: Map<string, Handler>;
 	getFlag: ReturnType<typeof vi.fn>;
+	getSettings: ReturnType<typeof vi.fn>;
 	registerCommand: ReturnType<typeof vi.fn>;
 	registerFlag: ReturnType<typeof vi.fn>;
 	on: ReturnType<typeof vi.fn>;
 };
 
-type MockUi = {
-	notify: ReturnType<typeof vi.fn>;
-	theme: {
-		fg: (color: string, text: string) => string;
-	};
-};
+let agentDir: string;
+let settingsPath: string;
 
-function createTempWorkspace(): { cwd: string; homeDir: string; cleanup: () => void } {
-	const root = mkdtempSync(join(tmpdir(), "pi-openai-fast-"));
-	const cwd = join(root, "workspace");
-	const homeDir = join(root, "home");
-	mkdirSync(cwd, { recursive: true });
-	mkdirSync(homeDir, { recursive: true });
-	vi.stubEnv("PI_CODING_AGENT_DIR", join(homeDir, ".pi", "agent"));
-	return {
-		cwd,
-		homeDir,
-		cleanup: () => {
-			vi.unstubAllEnvs();
-			rmSync(root, { recursive: true, force: true });
-		},
-	};
-}
+beforeEach(() => {
+	agentDir = mkdtempSync(join(tmpdir(), "pi-openai-fast-"));
+	settingsPath = join(agentDir, "settings.json");
+	vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+});
 
-function createMockPi(flagValue?: boolean): MockPi {
+afterEach(() => {
+	vi.unstubAllEnvs();
+	rmSync(agentDir, { recursive: true, force: true });
+});
+
+function createMockPi(options: { flag?: boolean; settings?: Record<string, unknown> } = {}): MockPi {
 	const commands = new Map<string, Omit<RegisteredCommand, "name">>();
 	const flags = new Map<string, RegisteredFlag>();
-	const handlers: RegisteredHandlers = new Map();
+	const handlers = new Map<string, Handler>();
 
 	return {
 		commands,
 		flags,
 		handlers,
-		appendEntry: vi.fn(),
-		getFlag: vi.fn((name: string) => (name === _test.FAST_FLAG ? flagValue : undefined)),
-		registerCommand: vi.fn((name: string, options: Omit<RegisteredCommand, "name">) => {
-			commands.set(name, options);
+		getFlag: vi.fn((name: string) => (name === "fast" ? options.flag : undefined)),
+		getSettings: vi.fn(() => structuredClone(options.settings ?? {})),
+		registerCommand: vi.fn((name: string, command: Omit<RegisteredCommand, "name">) => {
+			commands.set(name, command);
 		}),
-		registerFlag: vi.fn((name: string, options: RegisteredFlag) => {
-			flags.set(name, options);
+		registerFlag: vi.fn((name: string, flag: RegisteredFlag) => {
+			flags.set(name, flag);
 		}),
-		on: vi.fn((event: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => {
+		on: vi.fn((event: string, handler: Handler) => {
 			handlers.set(event, handler);
 		}),
 	};
 }
 
-function createMockContext(
-	model: ExtensionContext["model"],
-	branch: unknown[] = [],
-	cwd: string = process.cwd(),
-): { ctx: ExtensionCommandContext; ui: MockUi } {
-	const ui: MockUi = {
-		notify: vi.fn(),
-		theme: {
-			fg: (color, text) => `${color}:${text}`,
-		},
-	};
+function load(options?: { flag?: boolean; settings?: Record<string, unknown> }) {
+	const mockPi = createMockPi(options);
+	piOpenAIFast(mockPi as unknown as ExtensionAPI);
+	const command = mockPi.commands.get("fast");
+	const beforeProviderRequest = mockPi.handlers.get("before_provider_request");
+	const sessionStart = mockPi.handlers.get("session_start");
+	if (!command || !beforeProviderRequest || !sessionStart) {
+		throw new Error("extension did not register its command and handlers");
+	}
+	return { mockPi, command, beforeProviderRequest, sessionStart };
+}
 
+function createMockContext(
+	provider: string,
+	id: string,
+): { ctx: ExtensionCommandContext; notify: ReturnType<typeof vi.fn> } {
+	const notify = vi.fn();
 	const ctx = {
 		hasUI: true,
-		cwd,
-		sessionManager: {
-			getBranch: () => branch,
-		},
-		modelRegistry: {},
-		model,
-		ui,
-		isIdle: () => true,
-		abort: () => {},
-		hasPendingMessages: () => false,
-		shutdown: () => {},
-		getContextUsage: () => undefined,
-		compact: () => {},
-		getSystemPrompt: () => "",
-		waitForIdle: async () => undefined,
-		newSession: async () => ({ cancelled: false }),
-		fork: async () => ({ cancelled: false }),
-		navigateTree: async () => ({ cancelled: false }),
-		switchSession: async () => ({ cancelled: false }),
-		reload: async () => undefined,
+		cwd: agentDir,
+		model: { provider, id },
+		ui: { notify },
 	} as unknown as ExtensionCommandContext;
-
-	return { ctx, ui };
+	return { ctx, notify };
 }
 
-function getRegisteredCommand(mockPi: MockPi, name: string): Omit<RegisteredCommand, "name"> {
-	const command = mockPi.commands.get(name);
-	expect(command).toBeDefined();
-	if (!command) {
-		throw new Error(`Missing command: ${name}`);
-	}
-	return command;
+function request(handler: Handler, ctx: ExtensionContext): unknown {
+	return handler({ type: "before_provider_request", payload: { input: "hello" } } as BeforeProviderRequestEvent, ctx);
 }
 
-function getRegisteredHandler(mockPi: MockPi, eventName: string): (event: unknown, ctx: ExtensionContext) => unknown {
-	const handler = mockPi.handlers.get(eventName);
-	expect(handler).toBeDefined();
-	if (!handler) {
-		throw new Error(`Missing handler: ${eventName}`);
-	}
-	return handler;
+function readSettings(): Record<string, unknown> {
+	return JSON.parse(readFileSync(settingsPath, "utf-8")) as Record<string, unknown>;
 }
 
 describe("pi-openai-fast", () => {
 	it("registers the fast command and flag", () => {
-		const mockPi = createMockPi();
-		piOpenAIFast(mockPi as unknown as ExtensionAPI);
-
-		expect(mockPi.commands.has("fast")).toBe(true);
+		const { mockPi } = load();
 		expect(mockPi.flags.get("fast")).toEqual({
 			description: "Start with OpenAI fast mode enabled",
 			type: "boolean",
 			default: false,
 		});
-		expect(mockPi.handlers.has("before_provider_request")).toBe(true);
-		expect(mockPi.handlers.has("session_start")).toBe(true);
 	});
 
-	it("enables fast mode for supported models and injects the priority service tier", async () => {
-		const { cwd, homeDir, cleanup } = createTempWorkspace();
+	it("starts off and writes nothing when the setting is absent", async () => {
+		const { sessionStart, beforeProviderRequest } = load();
+		const { ctx, notify } = createMockContext("openai", "gpt-5.4");
+		await sessionStart({ type: "session_start" }, ctx);
+
+		expect(notify).not.toHaveBeenCalled();
+		expect(request(beforeProviderRequest, ctx)).toBeUndefined();
+		expect(existsSync(settingsPath)).toBe(false);
+	});
+
+	it("/fast on injects the priority tier and saves openaiFast without touching other settings", async () => {
+		writeFileSync(settingsPath, JSON.stringify({ defaultModel: "gpt-6.2-sol", packages: ["npm:x"] }, null, 2));
+		const { command, beforeProviderRequest } = load();
+		const { ctx, notify } = createMockContext("openai", "gpt-5.4");
+		await command.handler("on", ctx);
+
+		expect(notify).toHaveBeenCalledWith("Fast mode is on for openai/gpt-5.4.", "info");
+		expect(request(beforeProviderRequest, ctx)).toEqual({ input: "hello", service_tier: "priority" });
+		expect(readSettings()).toEqual({ defaultModel: "gpt-6.2-sol", packages: ["npm:x"], openaiFast: true });
+	});
+
+	it("/fast off removes openaiFast and keeps other settings", async () => {
+		writeFileSync(settingsPath, JSON.stringify({ defaultModel: "gpt-6.2-sol", openaiFast: true }, null, 2));
+		const { command, sessionStart, beforeProviderRequest } = load({ settings: { openaiFast: true } });
+		const { ctx, notify } = createMockContext("openai", "gpt-5.4");
+		await sessionStart({ type: "session_start" }, ctx);
+		await command.handler("off", ctx);
+
+		expect(notify).toHaveBeenLastCalledWith("Fast mode disabled.", "info");
+		expect(request(beforeProviderRequest, ctx)).toBeUndefined();
+		expect(readSettings()).toEqual({ defaultModel: "gpt-6.2-sol" });
+	});
+
+	it("starts on when settings have openaiFast", async () => {
+		const { sessionStart, beforeProviderRequest } = load({ settings: { openaiFast: true } });
+		const { ctx, notify } = createMockContext("openai-codex", "gpt-6.2-sol");
+		await sessionStart({ type: "session_start" }, ctx);
+
+		expect(notify).toHaveBeenCalledWith("Fast mode is on for openai-codex/gpt-6.2-sol.", "info");
+		expect(request(beforeProviderRequest, ctx)).toEqual({ input: "hello", service_tier: "priority" });
+	});
+
+	it("--fast turns fast mode on without saving it", async () => {
+		const { sessionStart, beforeProviderRequest } = load({ flag: true });
+		const { ctx, notify } = createMockContext("openai", "gpt-5.4");
+		await sessionStart({ type: "session_start" }, ctx);
+
+		expect(notify).toHaveBeenCalledWith("Fast mode is on for openai/gpt-5.4.", "info");
+		expect(request(beforeProviderRequest, ctx)).toEqual({ input: "hello", service_tier: "priority" });
+		expect(existsSync(settingsPath)).toBe(false);
+	});
+
+	it("keeps fast mode on but leaves requests unchanged on unsupported models", async () => {
+		const { command, beforeProviderRequest } = load();
+		const { ctx, notify } = createMockContext("anthropic", "claude-sonnet-4");
+		await command.handler("on", ctx);
+
+		expect(notify).toHaveBeenCalledWith("Fast mode is on, but anthropic/claude-sonnet-4 does not support it.", "info");
+		expect(request(beforeProviderRequest, ctx)).toBeUndefined();
+	});
+
+	it("does not overwrite a settings file it cannot parse", async () => {
+		writeFileSync(settingsPath, "{ not json");
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		try {
-			vi.stubEnv("HOME", homeDir);
-
-			const mockPi = createMockPi();
-			piOpenAIFast(mockPi as unknown as ExtensionAPI);
-
-			const command = getRegisteredCommand(mockPi, "fast");
-			const beforeProviderRequest = getRegisteredHandler(mockPi, "before_provider_request");
-
-			const { ctx, ui } = createMockContext(
-				{ provider: "openai", id: "gpt-5.4" } as ExtensionContext["model"],
-				[],
-				cwd,
-			);
+			const { command } = load();
+			const { ctx } = createMockContext("openai", "gpt-5.4");
 			await command.handler("on", ctx);
 
-			expect(mockPi.appendEntry).not.toHaveBeenCalled();
-			expect(ui.notify).toHaveBeenCalledWith("Fast mode is on for openai/gpt-5.4.", "info");
-
-			const payload = beforeProviderRequest(
-				{ type: "before_provider_request", payload: { input: "hello" } } as BeforeProviderRequestEvent,
-				ctx,
-			);
-			expect(payload).toEqual({ input: "hello", service_tier: "priority" });
-
-			const { globalConfigPath } = _test.getConfigPaths(cwd, homeDir);
-			expect(JSON.parse(readFileSync(globalConfigPath, "utf-8"))).toEqual({
-				persistState: true,
-				active: true,
-				supportedModels: [..._test.DEFAULT_SUPPORTED_MODEL_KEYS],
-			});
+			expect(readFileSync(settingsPath, "utf-8")).toBe("{ not json");
+			expect(warn).toHaveBeenCalled();
 		} finally {
-			cleanup();
-		}
-	});
-
-	it("keeps fast mode active but skips payload changes on unsupported models", async () => {
-		const { cwd, homeDir, cleanup } = createTempWorkspace();
-		try {
-			vi.stubEnv("HOME", homeDir);
-
-			const mockPi = createMockPi();
-			piOpenAIFast(mockPi as unknown as ExtensionAPI);
-
-			const command = getRegisteredCommand(mockPi, "fast");
-			const beforeProviderRequest = getRegisteredHandler(mockPi, "before_provider_request");
-
-			const { ctx, ui } = createMockContext(
-				{
-					provider: "anthropic",
-					id: "claude-sonnet-4",
-				} as ExtensionContext["model"],
-				[],
-				cwd,
-			);
-			await command.handler("on", ctx);
-
-			expect(ui.notify).toHaveBeenCalledWith(
-				"Fast mode is on, but anthropic/claude-sonnet-4 does not support it.",
-				"info",
-			);
-
-			const payload = beforeProviderRequest(
-				{ type: "before_provider_request", payload: { input: "hello" } } as BeforeProviderRequestEvent,
-				ctx,
-			);
-			expect(payload).toBeUndefined();
-		} finally {
-			cleanup();
-		}
-	});
-
-	it("restores persisted config and honors configured supported models", async () => {
-		const { cwd, homeDir, cleanup } = createTempWorkspace();
-		try {
-			vi.stubEnv("HOME", homeDir);
-			const { globalConfigPath } = _test.getConfigPaths(cwd, homeDir);
-			mkdirSync(join(homeDir, ".pi", "agent", "extensions"), { recursive: true });
-			writeFileSync(
-				globalConfigPath,
-				`${JSON.stringify({ persistState: true, active: true, supportedModels: ["openai/gpt-5.5"] }, null, 2)}\n`,
-				"utf-8",
-			);
-
-			const mockPi = createMockPi();
-			piOpenAIFast(mockPi as unknown as ExtensionAPI);
-
-			const sessionStart = getRegisteredHandler(mockPi, "session_start");
-			const beforeProviderRequest = getRegisteredHandler(mockPi, "before_provider_request");
-
-			const { ctx, ui } = createMockContext(
-				{ provider: "openai", id: "gpt-5.5" } as ExtensionContext["model"],
-				[],
-				cwd,
-			);
-			await sessionStart({ type: "session_start" }, ctx);
-
-			expect(mockPi.appendEntry).not.toHaveBeenCalled();
-			expect(ui.notify).toHaveBeenCalledWith("Fast mode is on for openai/gpt-5.5.", "info");
-			expect(
-				beforeProviderRequest(
-					{ type: "before_provider_request", payload: { input: "hello" } } as BeforeProviderRequestEvent,
-					ctx,
-				),
-			).toEqual({ input: "hello", service_tier: "priority" });
-		} finally {
-			cleanup();
-		}
-	});
-
-	it("ignores resumed session state and uses config-backed startup state", async () => {
-		const { cwd, homeDir, cleanup } = createTempWorkspace();
-		try {
-			vi.stubEnv("HOME", homeDir);
-			const { globalConfigPath } = _test.getConfigPaths(cwd, homeDir);
-			mkdirSync(join(homeDir, ".pi", "agent", "extensions"), { recursive: true });
-			writeFileSync(globalConfigPath, `${JSON.stringify({ persistState: true, active: false }, null, 2)}\n`, "utf-8");
-
-			const mockPi = createMockPi();
-			piOpenAIFast(mockPi as unknown as ExtensionAPI);
-
-			const sessionStart = getRegisteredHandler(mockPi, "session_start");
-			const beforeProviderRequest = getRegisteredHandler(mockPi, "before_provider_request");
-			const savedState = [
-				{
-					type: "custom",
-					customType: "pi-openai-fast.state",
-					data: { active: true },
-				},
-			];
-			const { ctx, ui } = createMockContext(
-				{ provider: "openai", id: "gpt-5.4" } as ExtensionContext["model"],
-				savedState,
-				cwd,
-			);
-			await sessionStart({ type: "session_start" }, ctx);
-
-			expect(mockPi.appendEntry).not.toHaveBeenCalled();
-			expect(ui.notify).not.toHaveBeenCalled();
-			expect(
-				beforeProviderRequest(
-					{ type: "before_provider_request", payload: { input: "hello" } } as BeforeProviderRequestEvent,
-					ctx,
-				),
-			).toBeUndefined();
-		} finally {
-			cleanup();
-		}
-	});
-
-	it("uses cached config for provider requests and refreshes it on command execution", async () => {
-		const { cwd, homeDir, cleanup } = createTempWorkspace();
-		try {
-			vi.stubEnv("HOME", homeDir);
-			const { globalConfigPath } = _test.getConfigPaths(cwd, homeDir);
-			mkdirSync(join(homeDir, ".pi", "agent", "extensions"), { recursive: true });
-			writeFileSync(
-				globalConfigPath,
-				`${JSON.stringify({ persistState: true, active: true, supportedModels: ["openai/gpt-5.5"] }, null, 2)}\n`,
-				"utf-8",
-			);
-
-			const mockPi = createMockPi();
-			piOpenAIFast(mockPi as unknown as ExtensionAPI);
-
-			const sessionStart = getRegisteredHandler(mockPi, "session_start");
-			const beforeProviderRequest = getRegisteredHandler(mockPi, "before_provider_request");
-			const command = getRegisteredCommand(mockPi, "fast");
-			const { ctx, ui } = createMockContext(
-				{ provider: "openai", id: "gpt-5.5" } as ExtensionContext["model"],
-				[],
-				cwd,
-			);
-
-			await sessionStart({ type: "session_start" }, ctx);
-			expect(
-				beforeProviderRequest(
-					{ type: "before_provider_request", payload: { input: "hello" } } as BeforeProviderRequestEvent,
-					ctx,
-				),
-			).toEqual({ input: "hello", service_tier: "priority" });
-
-			writeFileSync(
-				globalConfigPath,
-				`${JSON.stringify({ persistState: true, active: true, supportedModels: ["openai/gpt-5.4"] }, null, 2)}\n`,
-				"utf-8",
-			);
-
-			expect(
-				beforeProviderRequest(
-					{ type: "before_provider_request", payload: { input: "hello" } } as BeforeProviderRequestEvent,
-					ctx,
-				),
-			).toEqual({ input: "hello", service_tier: "priority" });
-
-			await command.handler("status", ctx);
-			expect(ui.notify).toHaveBeenLastCalledWith("Fast mode is on, but openai/gpt-5.5 does not support it.", "info");
-			expect(
-				beforeProviderRequest(
-					{ type: "before_provider_request", payload: { input: "hello" } } as BeforeProviderRequestEvent,
-					ctx,
-				),
-			).toBeUndefined();
-		} finally {
-			cleanup();
-		}
-	});
-
-	it("migrates the legacy ~/.pi/agent global config when PI_CODING_AGENT_DIR points elsewhere", async () => {
-		const { cwd, homeDir, cleanup } = createTempWorkspace();
-		try {
-			vi.stubEnv("HOME", homeDir);
-			const customAgentDir = join(homeDir, "custom-agent");
-			vi.stubEnv("PI_CODING_AGENT_DIR", customAgentDir);
-
-			const legacyConfig = { persistState: true, active: true, supportedModels: ["openai/gpt-5.5"] };
-			const legacyGlobalConfigPath = join(homeDir, ".pi", "agent", "extensions", _test.FAST_CONFIG_BASENAME);
-			mkdirSync(join(homeDir, ".pi", "agent", "extensions"), { recursive: true });
-			writeFileSync(legacyGlobalConfigPath, `${JSON.stringify(legacyConfig, null, 2)}\n`, "utf-8");
-
-			const mockPi = createMockPi();
-			piOpenAIFast(mockPi as unknown as ExtensionAPI);
-
-			const sessionStart = getRegisteredHandler(mockPi, "session_start");
-			const beforeProviderRequest = getRegisteredHandler(mockPi, "before_provider_request");
-			const { ctx, ui } = createMockContext(
-				{ provider: "openai", id: "gpt-5.5" } as ExtensionContext["model"],
-				[],
-				cwd,
-			);
-			await sessionStart({ type: "session_start" }, ctx);
-
-			expect(ui.notify).toHaveBeenCalledWith("Fast mode is on for openai/gpt-5.5.", "info");
-			expect(
-				beforeProviderRequest(
-					{ type: "before_provider_request", payload: { input: "hello" } } as BeforeProviderRequestEvent,
-					ctx,
-				),
-			).toEqual({ input: "hello", service_tier: "priority" });
-
-			const migratedConfigPath = join(customAgentDir, "extensions", _test.FAST_CONFIG_BASENAME);
-			expect(JSON.parse(readFileSync(migratedConfigPath, "utf-8"))).toEqual(legacyConfig);
-			expect(JSON.parse(readFileSync(legacyGlobalConfigPath, "utf-8"))).toEqual(legacyConfig);
-		} finally {
-			cleanup();
-		}
-	});
-
-	it("keeps values from the migrated global config underneath a partial project override", async () => {
-		const { cwd, homeDir, cleanup } = createTempWorkspace();
-		try {
-			vi.stubEnv("HOME", homeDir);
-			const customAgentDir = join(homeDir, "custom-agent");
-			vi.stubEnv("PI_CODING_AGENT_DIR", customAgentDir);
-
-			const legacyGlobalConfigPath = join(homeDir, ".pi", "agent", "extensions", _test.FAST_CONFIG_BASENAME);
-			mkdirSync(join(homeDir, ".pi", "agent", "extensions"), { recursive: true });
-			writeFileSync(
-				legacyGlobalConfigPath,
-				`${JSON.stringify({ persistState: true, active: true }, null, 2)}\n`,
-				"utf-8",
-			);
-			const projectConfigPath = join(cwd, ".pi", "extensions", _test.FAST_CONFIG_BASENAME);
-			mkdirSync(join(cwd, ".pi", "extensions"), { recursive: true });
-			writeFileSync(
-				projectConfigPath,
-				`${JSON.stringify({ supportedModels: ["openai/gpt-5.6-sol"] }, null, 2)}\n`,
-				"utf-8",
-			);
-
-			const mockPi = createMockPi();
-			piOpenAIFast(mockPi as unknown as ExtensionAPI);
-
-			const sessionStart = getRegisteredHandler(mockPi, "session_start");
-			const beforeProviderRequest = getRegisteredHandler(mockPi, "before_provider_request");
-			const { ctx, ui } = createMockContext(
-				{ provider: "openai", id: "gpt-5.6-sol" } as ExtensionContext["model"],
-				[],
-				cwd,
-			);
-			await sessionStart({ type: "session_start" }, ctx);
-
-			expect(ui.notify).toHaveBeenCalledWith("Fast mode is on for openai/gpt-5.6-sol.", "info");
-			expect(
-				beforeProviderRequest(
-					{ type: "before_provider_request", payload: { input: "hello" } } as BeforeProviderRequestEvent,
-					ctx,
-				),
-			).toEqual({ input: "hello", service_tier: "priority" });
-		} finally {
-			cleanup();
-		}
-	});
-
-	it("does not overwrite an existing config in the new agent dir with the legacy one", () => {
-		const { cwd, homeDir, cleanup } = createTempWorkspace();
-		try {
-			vi.stubEnv("HOME", homeDir);
-			const customAgentDir = join(homeDir, "custom-agent");
-			vi.stubEnv("PI_CODING_AGENT_DIR", customAgentDir);
-
-			const legacyGlobalConfigPath = join(homeDir, ".pi", "agent", "extensions", _test.FAST_CONFIG_BASENAME);
-			mkdirSync(join(homeDir, ".pi", "agent", "extensions"), { recursive: true });
-			writeFileSync(
-				legacyGlobalConfigPath,
-				`${JSON.stringify({ persistState: true, active: true, supportedModels: ["openai/gpt-5.5"] }, null, 2)}\n`,
-				"utf-8",
-			);
-			const newGlobalConfig = { persistState: true, active: false, supportedModels: ["openai/gpt-5.4"] };
-			const newGlobalConfigPath = join(customAgentDir, "extensions", _test.FAST_CONFIG_BASENAME);
-			mkdirSync(join(customAgentDir, "extensions"), { recursive: true });
-			writeFileSync(newGlobalConfigPath, `${JSON.stringify(newGlobalConfig, null, 2)}\n`, "utf-8");
-
-			const resolved = _test.resolveFastConfig(cwd);
-
-			expect(resolved.configPath).toBe(newGlobalConfigPath);
-			expect(resolved.active).toBe(false);
-			expect(resolved.supportedModels).toEqual([{ provider: "openai", id: "gpt-5.4" }]);
-			expect(JSON.parse(readFileSync(newGlobalConfigPath, "utf-8"))).toEqual(newGlobalConfig);
-		} finally {
-			cleanup();
-		}
-	});
-
-	it("ignores resumed session state and still honors the --fast flag", async () => {
-		const { cwd, homeDir, cleanup } = createTempWorkspace();
-		try {
-			vi.stubEnv("HOME", homeDir);
-
-			const savedState = [
-				{
-					type: "custom",
-					customType: "pi-openai-fast.state",
-					data: { active: true },
-				},
-			];
-
-			const { globalConfigPath } = _test.getConfigPaths(cwd, homeDir);
-			mkdirSync(join(homeDir, ".pi", "agent", "extensions"), { recursive: true });
-			writeFileSync(globalConfigPath, `${JSON.stringify({ persistState: true, active: false }, null, 2)}\n`, "utf-8");
-
-			const restoredPi = createMockPi();
-			piOpenAIFast(restoredPi as unknown as ExtensionAPI);
-
-			const restoredSessionStart = getRegisteredHandler(restoredPi, "session_start");
-			const restoredBeforeProviderRequest = getRegisteredHandler(restoredPi, "before_provider_request");
-
-			const restoredContext = createMockContext(
-				{ provider: "openai-codex", id: "gpt-5.4" } as ExtensionContext["model"],
-				savedState,
-				cwd,
-			);
-			await restoredSessionStart({ type: "session_start" }, restoredContext.ctx);
-			expect(restoredContext.ui.notify).not.toHaveBeenCalled();
-			expect(
-				restoredBeforeProviderRequest(
-					{ type: "before_provider_request", payload: { input: "hello" } } as BeforeProviderRequestEvent,
-					restoredContext.ctx,
-				),
-			).toBeUndefined();
-
-			const flaggedPi = createMockPi(true);
-			piOpenAIFast(flaggedPi as unknown as ExtensionAPI);
-
-			const flaggedSessionStart = getRegisteredHandler(flaggedPi, "session_start");
-			const flaggedContext = createMockContext(
-				{ provider: "openai", id: "gpt-5.4" } as ExtensionContext["model"],
-				savedState,
-				cwd,
-			);
-			await flaggedSessionStart({ type: "session_start" }, flaggedContext.ctx);
-
-			expect(flaggedPi.appendEntry).not.toHaveBeenCalled();
-			expect(flaggedContext.ui.notify).toHaveBeenCalledWith("Fast mode is on for openai/gpt-5.4.", "info");
-		} finally {
-			cleanup();
+			warn.mockRestore();
 		}
 	});
 });

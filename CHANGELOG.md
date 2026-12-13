@@ -8,8 +8,15 @@ and this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- Updated the default `supportedModels` to pi 1.10.0's model catalog: added `gpt-6.1-terra`, `gpt-6.2-astra`, `gpt-6.2-sol`, and `gpt-6.3-astra` on `openai` and `openai-codex`, added `gpt-6-sol`, `gpt-6-luna`, and `gpt-6.1-sol` on `openai-codex`, and removed `openai-codex/gpt-5.4` and `openai-codex/gpt-5.5`, which pi no longer offers.
-- Configs on the previous default list upgrade to the new defaults; customized `supportedModels` lists are left untouched.
+- Updated the supported models to pi 1.10.0's model catalog: added `gpt-6.1-terra`, `gpt-6.2-astra`, `gpt-6.2-sol`, and `gpt-6.3-astra` on `openai` and `openai-codex`, added `gpt-6-sol`, `gpt-6-luna`, and `gpt-6.1-sol` on `openai-codex`, and removed `openai-codex/gpt-5.4` and `openai-codex/gpt-5.5`, which pi no longer offers.
+- The supported model list is built in and no longer configurable.
+- `/fast` saves the on/off state as `openaiFast` in pi's global `settings.json`. Nothing is written until `/fast` runs.
+- `--fast` turns fast mode on for that run without saving it.
+- Requires pi 0.99.0 or newer.
+
+### Removed
+- The `pi-openai-fast.json` config files, global and project, with the `persistState`, `active`, and `supportedModels` settings. Existing files are no longer read and can be deleted.
+- The one-time copy of the config from `~/.pi/agent` into a relocated agent directory.
 
 ## [1.1.2] - 2026-10-25
 
