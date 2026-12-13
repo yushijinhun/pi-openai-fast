@@ -209,7 +209,7 @@ describe("pi-openai-fast", () => {
 			await command.handler("on", ctx);
 
 			expect(ui.notify).toHaveBeenCalledWith(
-				`Fast mode is on, but anthropic/claude-sonnet-4 does not support it. Supported models: ${_test.DEFAULT_SUPPORTED_MODEL_KEYS.join(", ")}.`,
+				"Fast mode is on, but anthropic/claude-sonnet-4 does not support it.",
 				"info",
 			);
 
@@ -347,10 +347,7 @@ describe("pi-openai-fast", () => {
 			).toEqual({ input: "hello", service_tier: "priority" });
 
 			await command.handler("status", ctx);
-			expect(ui.notify).toHaveBeenLastCalledWith(
-				"Fast mode is on, but openai/gpt-5.5 does not support it. Supported models: openai/gpt-5.4.",
-				"info",
-			);
+			expect(ui.notify).toHaveBeenLastCalledWith("Fast mode is on, but openai/gpt-5.5 does not support it.", "info");
 			expect(
 				beforeProviderRequest(
 					{ type: "before_provider_request", payload: { input: "hello" } } as BeforeProviderRequestEvent,

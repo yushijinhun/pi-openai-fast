@@ -103,7 +103,6 @@ describe("pi-openai-fast helpers", () => {
 			),
 		).toBe(false);
 		expect(_test.isFastSupportedModel(undefined, supportedModels)).toBe(false);
-		expect(_test.describeSupportedModels([])).toBe("none configured");
 	});
 
 	it("writes a default config and resolves project overrides", () => {

@@ -343,25 +343,18 @@ function isFastSupportedModel(model: ExtensionContext["model"], supportedModels:
 	return supportedModels.some((supported) => supported.provider === model.provider && supported.id === model.id);
 }
 
-function describeSupportedModels(supportedModels: FastSupportedModel[]): string {
-	if (supportedModels.length === 0) {
-		return "none configured";
-	}
-	return supportedModels.map((supported) => `${supported.provider}/${supported.id}`).join(", ");
-}
-
 function describeCurrentState(ctx: ExtensionContext, active: boolean, supportedModels: FastSupportedModel[]): string {
 	const model = getCurrentModelKey(ctx.model) ?? "none";
 	if (!active) {
 		return `Fast mode is off. Current model: ${model}.`;
 	}
 	if (!ctx.model) {
-		return `Fast mode is on. No model is selected. Supported models: ${describeSupportedModels(supportedModels)}.`;
+		return "Fast mode is on. No model is selected.";
 	}
 	if (isFastSupportedModel(ctx.model, supportedModels)) {
 		return `Fast mode is on for ${model}.`;
 	}
-	return `Fast mode is on, but ${model} does not support it. Supported models: ${describeSupportedModels(supportedModels)}.`;
+	return `Fast mode is on, but ${model} does not support it.`;
 }
 
 function applyFastServiceTier(payload: unknown): unknown {
@@ -521,7 +514,6 @@ export const _test = {
 	readConfigFile,
 	resolveFastConfig,
 	isFastSupportedModel,
-	describeSupportedModels,
 	describeCurrentState,
 	applyFastServiceTier,
 };
