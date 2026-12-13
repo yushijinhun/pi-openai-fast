@@ -25,11 +25,8 @@ const FAST_COMMAND_ARGS = ["on", "off", "status"] as const;
 const FAST_SERVICE_TIER = "priority";
 // `openai/gpt-5.4-mini` has an official Fast-mode price and is API-key only: the
 // ChatGPT (openai-codex) catalog exposes no priority tier for gpt-5.4-mini.
-// `gpt-6-astra` (pi 0.85.1) has Fast-mode pricing on the API and a `priority`
-// service tier in the Codex catalog, so both providers are listed.
-// `gpt-6-sol`, `gpt-6.1-sol`, and `gpt-6-luna` advertise a `priority` ("Fast")
-// tier in the Codex CLI catalog. Pi 1.x lists them only under `openai`, which
-// Sign in with ChatGPT now uses, so they are not listed under `openai-codex`.
+// The `openai-codex` entries follow pi 1.10.0's catalog for that provider,
+// which no longer offers gpt-5.4 or gpt-5.5.
 const DEFAULT_SUPPORTED_MODEL_KEYS = [
 	"openai/gpt-5.4",
 	"openai/gpt-5.4-mini",
@@ -39,14 +36,23 @@ const DEFAULT_SUPPORTED_MODEL_KEYS = [
 	"openai/gpt-5.6-luna",
 	"openai/gpt-6-astra",
 	"openai/gpt-6-sol",
-	"openai/gpt-6.1-sol",
 	"openai/gpt-6-luna",
-	"openai-codex/gpt-5.4",
-	"openai-codex/gpt-5.5",
+	"openai/gpt-6.1-sol",
+	"openai/gpt-6.1-terra",
+	"openai/gpt-6.2-astra",
+	"openai/gpt-6.2-sol",
+	"openai/gpt-6.3-astra",
 	"openai-codex/gpt-5.6-sol",
 	"openai-codex/gpt-5.6-terra",
 	"openai-codex/gpt-5.6-luna",
 	"openai-codex/gpt-6-astra",
+	"openai-codex/gpt-6-sol",
+	"openai-codex/gpt-6-luna",
+	"openai-codex/gpt-6.1-sol",
+	"openai-codex/gpt-6.1-terra",
+	"openai-codex/gpt-6.2-astra",
+	"openai-codex/gpt-6.2-sol",
+	"openai-codex/gpt-6.3-astra",
 ] as const;
 const LEGACY_DEFAULT_SUPPORTED_MODEL_KEY_SETS = [
 	["openai/gpt-5.4", "openai-codex/gpt-5.4"],
@@ -84,6 +90,24 @@ const LEGACY_DEFAULT_SUPPORTED_MODEL_KEY_SETS = [
 		"openai/gpt-5.6-terra",
 		"openai/gpt-5.6-luna",
 		"openai/gpt-6-astra",
+		"openai-codex/gpt-5.4",
+		"openai-codex/gpt-5.5",
+		"openai-codex/gpt-5.6-sol",
+		"openai-codex/gpt-5.6-terra",
+		"openai-codex/gpt-5.6-luna",
+		"openai-codex/gpt-6-astra",
+	],
+	[
+		"openai/gpt-5.4",
+		"openai/gpt-5.4-mini",
+		"openai/gpt-5.5",
+		"openai/gpt-5.6-sol",
+		"openai/gpt-5.6-terra",
+		"openai/gpt-5.6-luna",
+		"openai/gpt-6-astra",
+		"openai/gpt-6-sol",
+		"openai/gpt-6.1-sol",
+		"openai/gpt-6-luna",
 		"openai-codex/gpt-5.4",
 		"openai-codex/gpt-5.5",
 		"openai-codex/gpt-5.6-sol",

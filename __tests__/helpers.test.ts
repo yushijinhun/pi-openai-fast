@@ -47,10 +47,16 @@ describe("pi-openai-fast helpers", () => {
 				{ provider: "openai-codex", id: "gpt-5.4" } as ExtensionContext["model"],
 				supportedModels,
 			),
+		).toBe(false);
+		expect(
+			_test.isFastSupportedModel(
+				{ provider: "openai-codex", id: "gpt-6.2-sol" } as ExtensionContext["model"],
+				supportedModels,
+			),
 		).toBe(true);
 		expect(
 			_test.isFastSupportedModel(
-				{ provider: "openai-codex", id: "gpt-5.5" } as ExtensionContext["model"],
+				{ provider: "openai", id: "gpt-6.3-astra" } as ExtensionContext["model"],
 				supportedModels,
 			),
 		).toBe(true);
@@ -115,14 +121,23 @@ describe("pi-openai-fast helpers", () => {
 				{ provider: "openai", id: "gpt-5.6-luna" },
 				{ provider: "openai", id: "gpt-6-astra" },
 				{ provider: "openai", id: "gpt-6-sol" },
-				{ provider: "openai", id: "gpt-6.1-sol" },
 				{ provider: "openai", id: "gpt-6-luna" },
-				{ provider: "openai-codex", id: "gpt-5.4" },
-				{ provider: "openai-codex", id: "gpt-5.5" },
+				{ provider: "openai", id: "gpt-6.1-sol" },
+				{ provider: "openai", id: "gpt-6.1-terra" },
+				{ provider: "openai", id: "gpt-6.2-astra" },
+				{ provider: "openai", id: "gpt-6.2-sol" },
+				{ provider: "openai", id: "gpt-6.3-astra" },
 				{ provider: "openai-codex", id: "gpt-5.6-sol" },
 				{ provider: "openai-codex", id: "gpt-5.6-terra" },
 				{ provider: "openai-codex", id: "gpt-5.6-luna" },
 				{ provider: "openai-codex", id: "gpt-6-astra" },
+				{ provider: "openai-codex", id: "gpt-6-sol" },
+				{ provider: "openai-codex", id: "gpt-6-luna" },
+				{ provider: "openai-codex", id: "gpt-6.1-sol" },
+				{ provider: "openai-codex", id: "gpt-6.1-terra" },
+				{ provider: "openai-codex", id: "gpt-6.2-astra" },
+				{ provider: "openai-codex", id: "gpt-6.2-sol" },
+				{ provider: "openai-codex", id: "gpt-6.3-astra" },
 			]);
 
 			const { projectConfigPath, globalConfigPath } = _test.getConfigPaths(cwd, homeDir);
@@ -202,6 +217,27 @@ describe("pi-openai-fast helpers", () => {
 				"openai/gpt-5.6-terra",
 				"openai/gpt-5.6-luna",
 				"openai/gpt-6-astra",
+				"openai-codex/gpt-5.4",
+				"openai-codex/gpt-5.5",
+				"openai-codex/gpt-5.6-sol",
+				"openai-codex/gpt-5.6-terra",
+				"openai-codex/gpt-5.6-luna",
+				"openai-codex/gpt-6-astra",
+			]),
+		).toEqual([..._test.DEFAULT_SUPPORTED_MODEL_KEYS]);
+		// The previous default (sixteen models, openai-codex gpt-5.4 and gpt-5.5 included) is a legacy set now.
+		expect(
+			_test.migrateSupportedModelKeys([
+				"openai/gpt-5.4",
+				"openai/gpt-5.4-mini",
+				"openai/gpt-5.5",
+				"openai/gpt-5.6-sol",
+				"openai/gpt-5.6-terra",
+				"openai/gpt-5.6-luna",
+				"openai/gpt-6-astra",
+				"openai/gpt-6-sol",
+				"openai/gpt-6.1-sol",
+				"openai/gpt-6-luna",
 				"openai-codex/gpt-5.4",
 				"openai-codex/gpt-5.5",
 				"openai-codex/gpt-5.6-sol",
